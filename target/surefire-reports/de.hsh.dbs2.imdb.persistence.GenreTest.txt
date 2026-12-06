@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: de.hsh.dbs2.imdb.persistence.GenreTest
--------------------------------------------------------------------------------
-Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.534 s -- in de.hsh.dbs2.imdb.persistence.GenreTest
