@@ -3,8 +3,6 @@ package de.hsh.dbs2.imdb.logic;
 
 import de.hsh.dbs2.imdb.logic.dto.CharacterDTO;
 import de.hsh.dbs2.imdb.logic.dto.MovieDTO;
-import de.hsh.dbs2.imdb.persistence.MovieGenre;
-import de.hsh.dbs2.imdb.util.DBConnection;
 import de.hsh.inform.dbs2.entities.Genre;
 import de.hsh.inform.dbs2.entities.Movie;
 import de.hsh.inform.dbs2.entities.MovieCharacter;
@@ -14,8 +12,6 @@ import de.hsh.inform.dbs2.util.EMFSingleton;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,7 +85,7 @@ public class MovieManager {
 		
 		MovieDTO dto = new MovieDTO();
 
-		dto.setId(movie.getId());
+		dto.setId(Math.toIntExact(movie.getId()));
 		dto.setTitle(movie.getTitle());
 		dto.setYear(movie.getYear());
 		dto.setType(movie.getType());
@@ -135,7 +131,7 @@ public class MovieManager {
 				if(isNew) {
 					movie = new Movie();
 				} else {
-					movie = em.find(Movie.class, dto.getId());
+					movie = em.find(Movie.class, dto.getId().longValue());
 
 					if(movie == null){
 						throw new IllegalArgumentException("Movie not found");
