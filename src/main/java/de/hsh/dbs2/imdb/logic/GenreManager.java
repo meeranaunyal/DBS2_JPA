@@ -1,27 +1,31 @@
 package de.hsh.dbs2.imdb.logic;
-
+import de.hsh.inform.dbs2.entities.Genre;
+import de.hsh.inform.dbs2.util.EMFSingleton;
+import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.hsh.dbs2.imdb.persistence.Genre;
 
 public class GenreManager {
 
-	/**
-	 * Ermittelt eine vollstaendige Liste aller in der Datenbank abgelegten Genres
-	 * Die Genres werden alphabetisch sortiert zurueckgeliefert.
-	 * @return Alle Genre-Namen als String-Liste
-	 * @throws Exception error describing e.g. the database problem
-	 */
-	public List<String> getGenres() throws Exception {
-		/* TODO */
-		List<String> names = new ArrayList<>();
+	public List<String> getGenres() {
+		
+		try (EntityManager em = EMFSingleton
+			.getEntityManagerFactory().createEntityManager()){
 
-		for(Genre genre : Genre.findAll()){
-			names.add(genre.getGenre());
+				List<Genre> genres = em.createQuery(
+					"SELECT g FROM Genre g ORDER BY g.genre",
+					Genre.class
+				).getResultList();
+
+				List<String> result = new ArrayList<>();
+
+				for (Genre genre : genres) {
+					result.add(genre.getGenre());
+				}
+
+				return result;
 		}
-
-		return names;
 	}
 
 
