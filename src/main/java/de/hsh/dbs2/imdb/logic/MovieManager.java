@@ -1,18 +1,26 @@
 package de.hsh.dbs2.imdb.logic;
 
+
+import de.hsh.dbs2.imdb.logic.dto.CharacterDTO;
+import de.hsh.dbs2.imdb.logic.dto.MovieDTO;
+import de.hsh.dbs2.imdb.persistence.MovieGenre;
+import de.hsh.dbs2.imdb.util.DBConnection;
+import de.hsh.inform.dbs2.entities.Genre;
+import de.hsh.inform.dbs2.entities.Movie;
+import de.hsh.inform.dbs2.entities.MovieCharacter;
+import de.hsh.inform.dbs2.entities.Person;
+import de.hsh.inform.dbs2.util.EMFSingleton;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityTransaction;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.hsh.dbs2.imdb.logic.dto.CharacterDTO;
-import de.hsh.dbs2.imdb.logic.dto.MovieDTO;
-import de.hsh.dbs2.imdb.persistence.Genre;
-import de.hsh.dbs2.imdb.persistence.Movie;
-import de.hsh.dbs2.imdb.persistence.MovieCharacter;
-import de.hsh.dbs2.imdb.persistence.MovieGenre;
-import de.hsh.dbs2.imdb.persistence.Person;
-import de.hsh.dbs2.imdb.util.DBConnection;
+import org.hibernate.audit.EntityTrackingChangesetListener;
+
 
 public class MovieManager {
 
@@ -24,43 +32,18 @@ public class MovieManager {
 	 * @return Liste aller passenden Filme als MovieDTO
 	 * @throws Exception Beschreibt evtl. aufgetretenen Fehler
 	 */
-	public List<MovieDTO> getMovieList(String search) throws Exception {
-		Connection connection = DBConnection.getConnection();
-		if (connection == null) {
-			throw new IllegalStateException("Could not search for movies. Open the database connection first.");
-		}
-		synchronized (connection) {
-			try {
-				List<MovieDTO> movies = new ArrayList<>();
-				for (Movie movie : Movie.findByTitle(search)) {
-					int movieId = movie.getMovieId();
-					MovieDTO dto = new MovieDTO();
-					dto.setId(movieId);
-					dto.setTitle(movie.getTitle());
-					dto.setYear(movie.getYear());
-					dto.setType(movie.getType());
-					for (Genre genre : Genre.findByMovieId(movieId)) {
-						dto.addGenre(genre.getGenre());
-					}
-					for (MovieCharacter character : MovieCharacter.findByMovieId(movieId)) {
-						CharacterDTO characterDTO = new CharacterDTO();
-						characterDTO.setCharacter(character.getCharacter());
-						characterDTO.setAlias(character.getAlias());
-						characterDTO.setPlayer(Person.findById(character.getPlayerId()).getName());
-						dto.addCharacter(characterDTO);
-					}
-					movies.add(dto);
-				}
-				connection.commit();
-				return movies;
-			} catch (Exception cause) {
-				try {
-					connection.rollback();
-				} catch (SQLException rollbackError) {
-					cause.addSuppressed(rollbackError);
-				}
-				throw new Exception("Could not search for movies: " + cause.getMessage(), cause);
+	public MovieDTO getMovie(long movieId){
+		
+		try(EntityManager em = EMFSingleton.getEntityManagerFactory()
+				.createEntityManager()){
+			
+			Movie movie = em.find(Movie.class, movieId);
+					
+			if(movie == null){
+				throw new IllegalArgumentException("Movie not found: "+ movieId);
 			}
+
+		return toDTO(movie);
 		}
 	}
 
@@ -73,52 +56,26 @@ public class MovieManager {
 	 * @param movieDTO Film-Objekt mit Genres und Charakteren.
 	 * @throws Exception Beschreibt evtl. aufgetretenen Fehler
 	 */
-	public void insertUpdateMovie(MovieDTO movieDTO) throws Exception {
-		Connection connection = DBConnection.getConnection();
-		if (connection == null) {
-			throw new IllegalStateException("Could not save movie " + movieDTO.getTitle()
-					+ ". Open the database connection first.");
-		}
-		synchronized (connection) {
-			try {
-				Movie movie = new Movie(movieDTO.getId(), movieDTO.getTitle(),
-						movieDTO.getYear(), movieDTO.getType());
-				if (movieDTO.getId() == null) {
-					movie.insert();
-				} else {
-					movie.update();
-					for (MovieCharacter character : MovieCharacter.findByMovieId(movie.getMovieId())) {
-						character.delete();
-					}
-					for (MovieGenre genre : MovieGenre.findByMovieId(movie.getMovieId())) {
-						genre.delete();
-					}
-				}
+	public List<MovieDTO> getMovieList(String search){
+		
+		try(EntityManager em = EMFSingleton.getEntityManagerFactory()
+			.createEntityManager()){
 
-				int savedId = movie.getMovieId();
-				for (String name : movieDTO.getGenres()) {
-					Genre genre = Genre.findByGenre(name);
-					new MovieGenre(savedId, genre.getGenreId()).insert();
-				}
+			List<Movie> movies = em.createQuery(
+				"SELECT m FROM MOVIE m" + 
+				"WHERE LOCATE(LOWER(:search), LOWER(m.title)) > 0" +
+				"ORDER BY m.title",
+				Movie.class
+			).setParameter("search", search).getResultList();
 
-				int position = 1;
-				for (CharacterDTO character : movieDTO.getCharacters()) {
-					Person player = Person.findByName(character.getPlayer());
-					new MovieCharacter(savedId, player.getPersonId(), character.getCharacter(),
-							character.getAlias(), position).insert();
-					position++;
-				}
-				connection.commit();
-				movieDTO.setId(savedId);
-			} catch (Exception cause) {
-				try {
-					connection.rollback();
-				} catch (SQLException rollbackError) {
-					cause.addSuppressed(rollbackError);
-				}
-				throw new Exception("Could not save movie " + movieDTO.getTitle()
-						+ ": " + cause.getMessage(), cause);
+			List<MovieDTO> result = new ArrayList<>();
+
+			for(Movie movie : movies){
+				result.add(toDTO(movies));
 			}
+
+			return result;
+			
 		}
 	}
 
@@ -128,33 +85,30 @@ public class MovieManager {
 	 * @param movieId id des zu löschenden Films
 	 * @throws Exception Beschreibt evtl. aufgetretenen Fehler
 	 */
-	public void deleteMovie(int movieId) throws Exception {
-		Connection connection = DBConnection.getConnection();
-		if (connection == null) {
-			throw new IllegalStateException("Could not delete movie " + movieId
-					+ ". Open the database connection first.");
+	public MovieDTO toDTO(Movie movie) {
+		
+		MovieDTO dto = new MovieDTO();
+
+		dto.setId(movie.getId());
+		dto.setTitle(movie.getTitle());
+		dto.setYear(movie.getYear());
+		dto.setType(movie.getType());
+
+		for(Genre genre : movie.getGenres()){
+			dto.getGenres().add(genre.getGenre());
 		}
-		synchronized (connection) {
-			try {
-				Movie movie = Movie.findById(movieId);
-				for (MovieCharacter character : MovieCharacter.findByMovieId(movieId)) {
-					character.delete();
-				}
-				for (MovieGenre genre : MovieGenre.findByMovieId(movieId)) {
-					genre.delete();
-				}
-				movie.delete();
-				connection.commit();
-			} catch (Exception cause) {
-				try {
-					connection.rollback();
-				} catch (SQLException rollbackError) {
-					cause.addSuppressed(rollbackError);
-				}
-				throw new Exception("Could not delete movie " + movieId
-						+ ": " + cause.getMessage(), cause);
-			}
+
+		for(MovieCharacter character : movie.getCharacters()){
+			CharacterDTO characterDTO = new CharacterDTO();
+
+			characterDTO.setCharacter(character.getCharacter());
+			characterDTO.setAlias(character.getAlias());
+			characterDTO.setPerson(character.getPerson().getName());
+
+			dto.getCharacters().add(characterDTO);
 		}
+
+		return dto;
 	}
 
 	/**
@@ -164,41 +118,121 @@ public class MovieManager {
 	 * @return MovieDTO-Objekt mit allen Informationen zu dem Film
 	 * @throws Exception Z.B. bei Datenbank-Fehlern oder falls der Movie nicht existiert.
 	 */
-	public MovieDTO getMovie(int movieId) throws Exception {
-		Connection connection = DBConnection.getConnection();
-		if (connection == null) {
-			throw new IllegalStateException("Could not load movie " + movieId
-					+ ". Open the database connection first.");
+	public void insertUpdateMovie(MovieDTO dto) {
+		
+		try(EntityManager em = EMFSingleton.getEntityManagerFactory()
+				.createEntityManager()) {
+			
+			EntityTransaction trx = em.getTransaction();
+
+			try{
+				trx.begin();
+
+				Movie movie;
+
+				boolean isNew = dto.getId() == null;
+
+				if(isNew) {
+					movie = new Movie();
+				} else {
+					movie = em.find(Movie.class, dto.getId());
+
+					if(movie == null){
+						throw new IllegalArgumentException("Movie not found");
+					}
+				}
+
+				movie.setTitle(dto.getTitle());
+				movie.setYear(dto.getYear());
+				movie.setType(dto.getType());
+
+
+				movie.getGenres().clear();
+
+				for(String genrename : dto.getGenres()){
+
+					List<Genre> genres = em.createQuery(
+						"SELECT g FROM Genre g " +
+						"WHERE g.genre = :name ORDER BY g.id",
+						Genre.class
+					)
+					.setParameter("name", genrename)
+					.getResultList();
+
+					if(genres.isEmpty()){
+						throw new IllegalArgumentException("Genre not found: " + genreName);
+					}
+
+					movie.getGenres().add(genres.get(0));
+				}
+
+				movie.getCharacters().clear();
+
+				int position = 1;
+
+				for(CharacterDTO characterDTO : dto.getCharacters()) {
+					Person person = em.createQuery(
+						"SELECT p FROM Person p " +
+						"WHERE p.name = :name",
+						Person.class
+					)
+					.setParameter("name", characterDTO.getPerson())
+					.getSingleResult();
+
+					MovieCharacter character = new MovieCharacter();
+
+					character.setCharacter(characterDTO.getCharacter());
+					character.setAlias(characterDTO.getAlias());
+					character.setPerson(person);
+					character.setPosition(position++);
+
+					movie.addCharacter(character);
+				}
+
+				if(isNew) {
+					em.persist(movie);
+				}
+
+				trx.commit();
+
+				dto.setId(movie.getId());
+			} catch (Exception ex) {
+				if(trx.isActive()){
+					trx.rollback();
+				}
+				throw ex;
+			}
+
 		}
-		synchronized (connection) {
-			try {
-				Movie movie = Movie.findById(movieId);
-				MovieDTO dto = new MovieDTO();
-				dto.setId(movie.getMovieId());
-				dto.setTitle(movie.getTitle());
-				dto.setYear(movie.getYear());
-				dto.setType(movie.getType());
-				for (Genre genre : Genre.findByMovieId(movieId)) {
-					dto.addGenre(genre.getGenre());
+	}
+
+	public void deleteMovie(long movieId){
+
+		try (EntityManager em = EMFSingleton
+				.getEntityManagerFactory()
+				.createEntityManager()
+			){
+			EntityTransaction trx = em.getTransaction();
+
+			try{
+				trx.begin();
+
+				Movie movie = em.find(Movie.class, movieId);
+
+				if(movie == null){
+					throw new IllegalArgumentException(
+					"Movie not found: "+ movieId);	
 				}
-				for (MovieCharacter character : MovieCharacter.findByMovieId(movieId)) {
-					CharacterDTO characterDTO = new CharacterDTO();
-					characterDTO.setCharacter(character.getCharacter());
-					characterDTO.setAlias(character.getAlias());
-					characterDTO.setPlayer(Person.findById(character.getPlayerId()).getName());
-					dto.addCharacter(characterDTO);
-				}
-				connection.commit();
-				return dto;
-			} catch (Exception cause) {
-				try {
-					connection.rollback();
-				} catch (SQLException rollbackError) {
-					cause.addSuppressed(rollbackError);
-				}
-				throw new Exception("Could not load movie " + movieId
-						+ ": " + cause.getMessage(), cause);
+
+				em.remove(movie);
+				trx.commit();
+			} catch (Exception e) {
+				if(trx.isActive()){
+					trx.rollback();
+				}	
+				throw e;
 			}
 		}
 	}
+		
 }
