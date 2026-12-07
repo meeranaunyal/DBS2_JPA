@@ -15,7 +15,7 @@ import jakarta.persistence.EntityTransaction;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.hibernate.audit.EntityTrackingChangesetListener;
+
 
 
 public class MovieManager {
@@ -67,7 +67,7 @@ public class MovieManager {
 			List<MovieDTO> result = new ArrayList<>();
 
 			for(Movie movie : movies){
-				result.add(toDTO(movies));
+				result.add(toDTO(movie));
 			}
 
 			return result;
@@ -99,7 +99,7 @@ public class MovieManager {
 
 			characterDTO.setCharacter(character.getCharacter());
 			characterDTO.setAlias(character.getAlias());
-			characterDTO.setPerson(character.getPerson().getName());
+			characterDTO.setPlayer(character.getPerson().getName());
 
 			dto.getCharacters().add(characterDTO);
 		}
@@ -145,14 +145,14 @@ public class MovieManager {
 
 				movie.getGenres().clear();
 
-				for(String genrename : dto.getGenres()){
+				for(String genreName : dto.getGenres()){
 
 					List<Genre> genres = em.createQuery(
 						"SELECT g FROM Genre g " +
 						"WHERE g.genre = :name ORDER BY g.id",
 						Genre.class
 					)
-					.setParameter("name", genrename)
+					.setParameter("name", genreName)
 					.getResultList();
 
 					if(genres.isEmpty()){
@@ -172,7 +172,7 @@ public class MovieManager {
 						"WHERE p.name = :name",
 						Person.class
 					)
-					.setParameter("name", characterDTO.getPerson())
+					.setParameter("name", characterDTO.getPlayer())
 					.getSingleResult();
 
 					MovieCharacter character = new MovieCharacter();
@@ -191,7 +191,7 @@ public class MovieManager {
 
 				trx.commit();
 
-				dto.setId(movie.getId());
+				dto.setId(Math.toIntExact(movie.getId()));
 			} catch (Exception ex) {
 				if(trx.isActive()){
 					trx.rollback();
