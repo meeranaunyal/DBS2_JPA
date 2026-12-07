@@ -5,7 +5,7 @@ import javax.swing.SwingUtilities;
 import de.hsh.dbs2.imdb.gui.SearchMovieDialog;
 import de.hsh.dbs2.imdb.gui.SearchMovieDialogCallback;
 import de.hsh.dbs2.imdb.util.Configuration;
-import de.hsh.dbs2.imdb.util.DBConnection;
+import de.hsh.inform.dbs2.util.EMFSingleton;
 
 public class Starter {
 
@@ -21,7 +21,7 @@ public class Starter {
 	
 	public void run() {
         try {
-            DBConnection.open();
+            EMFSingleton.getEntityManagerFactory();
         } catch (Exception e) {
             e.printStackTrace();
 			System.exit(1);
