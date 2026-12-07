@@ -1,69 +1,58 @@
 package de.hsh.dbs2.imdb.logic;
 
+import de.hsh.inform.dbs2.entities.Person;
+import de.hsh.inform.dbs2.util.EMFSingleton;
+
+import jakarta.persistence.EntityManager;
+
 import java.util.ArrayList;
 import java.util.List;
 
-import de.hsh.dbs2.imdb.persistence.Person;
-import de.hsh.dbs2.imdb.util.DBConnection;
-
-import java.sql.Connection;
-import java.sql.SQLException;
-
 public class PersonManager {
 
-	/**
-	 * Liefert eine Liste aller Personen, deren Name den Suchstring enthaelt.
-	 * @param name Suchstring
-	 * @return Liste mit passenden Personennamen, die in der Datenbank eingetragen sind.
-	 * @throws Exception Beschreibt evtl. aufgetretenen Fehler
-	 */
-	public List<String> getPersonList(String name) throws Exception {
-		/* TODO */
-		Connection connection = DBConnection.getConnection();
+	public List<String> getPersonList(String text) {
 
-		try {
-			List<String> names = new ArrayList<>();
+		try (EntityManager em = EMFSingleton
+			.getEntityManagerFactory()
+			.createEntityManager()) {
 
-			for (Person person : Person.findByNamePart(name)){
-				names.add(person.getName());
-			}
+				List<Person> persons = em.createQuery(
+					"SELECT p FROM Person p" +
+					"WHERE LOCATE(LOWER(:text), LOWER(p.name)) > 0" +
+					"ORDER BY p.name",
+					Person.class)
+					.setParameter("text", text)
+					.getResultList();
 
-			connection.commit();
-			return names;
-		} catch (Exception failure){
-			rollback(connection, failure);
-			throw failure;
+				List<String> result = new ArrayList<>();
+
+				for (Person person : persons) {
+					result.add(person.getName());
+				}
+
+				return result;		
 		}
 	}
 
-	/**
-	 * Liefert die ID einer Person, deren Name genau name ist. Wenn die Person nicht existiert,
-	 * wird eine Exception geworfen.
-	 * @param name Exakter Name der Person
-	 * @return ID der Person
-	 * @throws Exception Beschreibt evtl. aufgetretenen Fehler
-	 */
-	public int getPerson(String name) throws Exception {
-		/* TODO */
-		Connection connection =DBConnection.getConnection();
+	public int getPerson(String name) {
 
-		try {
-			int personId =Person.findByName(name).getPersonId();
+		try (EntityManager em = EMFSingleton
+			.getEntityManagerFactory()
+			.createEntityManager()
+		) {
+			List<Person> persons = em.createQuery(
+				"SELECT p FROM Person p WHERE p.name = :name",
+				Person.class)
+				.setParameter("name", name)
+				.getResultList();
 
-			connection.commit();
-			return personId;
-		} catch (Exception failure){
-			rollback(connection, failure);
-			throw failure;
+				if (persons.isEmpty()) {
+					throw new IllegalArgumentException(
+						"Person not found: " + name
+					);
+				}
+
+				return Math.toIntExact(persons.get(0).getId());	
 		}
-		
-	}
-
-	private void rollback(Connection connection, Exception failure) {
-    	try {
-        	connection.rollback();
-    	}catch (SQLException rollbackFailure) {
-        	failure.addSuppressed(rollbackFailure);
-    	}
 	}
 }
